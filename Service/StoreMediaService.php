@@ -37,10 +37,14 @@ final readonly class StoreMediaService
         'favicon' => ['config' => 'favicon_file', 'default' => 'favicon.png'],
     ];
 
+    /** Types already reported as unusable, so a page calling url() several times logs once. */
+    private \ArrayObject $reportedTypes;
+
     public function __construct(
         private EventDispatcherInterface $eventDispatcher,
         private LoggerInterface $logger,
     ) {
+        $this->reportedTypes = new \ArrayObject();
     }
 
     /**
@@ -61,6 +65,10 @@ final readonly class StoreMediaService
         // Fall back to the bundled default (and ultimately thelia.svg) when the configured image is
         // missing or a 0-byte placeholder, so a fresh install still renders instead of throwing.
         if ($sourcePath === null || !file_exists($sourcePath) || @filesize($sourcePath) === 0) {
+            if ($fileName !== null && $fileName !== '' && !isset($this->reportedTypes[$type])) {
+                $this->reportedTypes[$type] = true;
+                $this->logger->warning(sprintf('The configured %s file "%s" is missing or empty, the default image is used instead.', $type, $fileName));
+            }
             $sourcePath = $uploadDir.DS.self::TYPES[$type]['default'];
         }
         if (!file_exists($sourcePath) || @filesize($sourcePath) === 0) {
