@@ -2,6 +2,7 @@
 
 namespace TwigEngine\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -52,6 +53,33 @@ class URLExtensionPathTest extends TestCase
         $service = $this->urlService(Request::create('http://shop.test/admin'));
 
         $this->assertSame('http://shop.test/admin/module/seone/configuration', $service->generateUrlFunction('seone.configuration', []));
+    }
+
+    #[DataProvider('routersByPage')]
+    public function testOnlyABackOfficePageGoesThroughTheAdminRouter(string $currentPath, string $expected): void
+    {
+        $requestStack = new RequestStack();
+        $requestStack->push(Request::create('http://shop.test'.$currentPath));
+
+        $container = new Container();
+        $container->set('router.admin', $this->generator(['page' => '/from-the-admin-router'], $currentPath));
+        $container->set('router.front', $this->generator(['page' => '/from-the-front-router'], $currentPath));
+
+        $url = (new URLService($requestStack, $container))->generateUrlFunction('page', [], UrlGeneratorInterface::ABSOLUTE_PATH);
+
+        $this->assertSame($expected, $url);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function routersByPage(): iterable
+    {
+        yield 'the home of the back office' => ['/admin', '/from-the-admin-router'];
+        yield 'a page of the back office' => ['/admin/catalog', '/from-the-admin-router'];
+        yield 'a page with an encoded letter' => ['/%61dmin/catalog', '/from-the-admin-router'];
+        yield 'a front page whose name starts with admin' => ['/administrative-fees.html', '/from-the-front-router'];
+        yield 'a front folder named admin' => ['/news/admin/tips.html', '/from-the-front-router'];
     }
 
     private function render(string $currentPath, string $template): string
