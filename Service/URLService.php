@@ -43,7 +43,9 @@ readonly class URLService
         }
         // select default router based on the request path; fromAdmin()/fromFront()
         // rely on Request::$controllerType which is never populated automatically.
-        $defaultRouter = str_starts_with($this->getRequest()->getPathInfo(), '/admin') ? 'admin' : 'front';
+        // Decoded, as the router reads it; a front page such as "/administrative-fees.html" is not one of the back office.
+        $currentPath = rawurldecode($this->getRequest()->getPathInfo());
+        $defaultRouter = '/admin' === $currentPath || str_starts_with($currentPath, '/admin/') ? 'admin' : 'front';
         $path = $params['path'] ?? null;
         $current = $params['router'] ?? false;
         $routerId = $params['router'] ?? $defaultRouter;
