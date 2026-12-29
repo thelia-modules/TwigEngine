@@ -48,6 +48,8 @@ class TwigParserAssignedVariablesTest extends TestCase
         file_put_contents(self::$workingDirectory.DS.'first.html.twig', '{{ greeting }}');
         file_put_contents(self::$workingDirectory.DS.'second.html.twig', '{{ order_ref }}');
         file_put_contents(self::$workingDirectory.DS.'language.html.twig', '{{ locale }} {{ lang_code }} {{ lang_id }}');
+        file_put_contents(self::$workingDirectory.DS.'defined.html.twig', "{{ order_ref is defined ? order_ref : 'absent' }}");
+        file_put_contents(self::$workingDirectory.DS.'included.html.twig', "{% include 'second.html.twig' only %}");
     }
 
     public static function tearDownAfterClass(): void
@@ -146,6 +148,77 @@ class TwigParserAssignedVariablesTest extends TestCase
         $parser->assign('lang_id', 2);
 
         $this->assertSame('fr_FR fr 1', $parser->render('language'));
+    }
+
+    /**
+     * The first render of a process registers what is assigned as Twig globals, which a
+     * later render reads even when its own context does not carry them.
+     */
+    public function testAnIsolatedRunLeavesNothingBehindOnAFreshEnvironment(): void
+    {
+        $parser = $this->createParser();
+        $parser->assign('greeting', 'before');
+
+        $during = $parser->runWithIsolatedVariables(static function () use ($parser): string {
+            $parser->assign(['greeting' => 'during', 'order_ref' => 'ORD000000000042']);
+
+            return $parser->render('included').' '.$parser->render('first');
+        });
+
+        $this->assertSame('ORD000000000042 during', $during);
+        $this->assertSame('absent', $parser->render('defined'));
+        $this->assertSame('before', $parser->render('first'));
+        $this->assertArrayNotHasKey('order_ref', $parser->getTwig()->getGlobals());
+    }
+
+    public function testAnIsolatedRunLeavesNothingBehindOnAnEnvironmentThatAlreadyRendered(): void
+    {
+        $parser = $this->createParser();
+        $parser->assign('greeting', 'before');
+        $parser->render('first');
+
+        $parser->runWithIsolatedVariables(static function () use ($parser): void {
+            $parser->assign(['greeting' => 'during', 'order_ref' => 'ORD000000000042']);
+            $parser->render('second');
+        });
+
+        $this->assertSame('absent', $parser->render('defined'));
+        $this->assertSame('before', $parser->render('first'));
+    }
+
+    public function testAnInlineTemplateRenderedInAnIsolatedRunLeavesNothingBehind(): void
+    {
+        $parser = $this->createParser();
+        $source = "{{ order_ref is defined ? order_ref : 'absent' }}";
+
+        $during = $parser->runWithIsolatedVariables(static function () use ($parser, $source): string {
+            $parser->assign('order_ref', 'ORD000000000042');
+
+            return $parser->renderString($source);
+        });
+
+        $this->assertSame('ORD000000000042', $during);
+        $this->assertSame('absent', $parser->renderString($source));
+    }
+
+    public function testAnIsolatedRunThatThrowsLeavesNothingBehind(): void
+    {
+        $parser = $this->createParser();
+        $parser->assign('greeting', 'before');
+
+        try {
+            $parser->runWithIsolatedVariables(static function () use ($parser): void {
+                $parser->assign(['greeting' => 'during', 'order_ref' => 'ORD000000000042']);
+                $parser->render('second');
+
+                throw new \RuntimeException('The mail failed.');
+            });
+            $this->fail('The failure of the run has to reach the caller.');
+        } catch (\RuntimeException) {
+        }
+
+        $this->assertSame('absent', $parser->render('defined'));
+        $this->assertSame('before', $parser->render('first'));
     }
 
     private function createParser(?LangService $langService = null): TwigParser

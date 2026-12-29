@@ -40,6 +40,10 @@ class TwigParser implements ParserInterface
 
     public const FALLBACK_DEFAULT_THEME_NAME = 'default';
 
+    // Twig has no way to take a global back once it is added: the two places the
+    // environment keeps them in are read and written back as they are.
+    private const ENVIRONMENT_GLOBAL_STORES = ['globals', 'resolvedGlobals'];
+
     private array $templateDirectories = [];
 
     /** @var array<string, array{list<string>, list<string>}> */
@@ -396,6 +400,41 @@ class TwigParser implements ParserInterface
                 // the page is still rendering, a second email in the same request. The
                 // variable is carried by the render context instead, see withAssignedVariables().
             }
+        }
+    }
+
+    /**
+     * Runs the callback and leaves the variables of the parser as it found them,
+     * whether the callback returns or throws.
+     *
+     * The parser is shared by everything a process renders: without this, what one
+     * email assigns is still there for the templates of the next one.
+     *
+     * @template TResult
+     *
+     * @param callable(): TResult $callback
+     *
+     * @return TResult
+     */
+    public function runWithIsolatedVariables(callable $callback): mixed
+    {
+        $assignedVariables = $this->assignedVariables;
+        $globals = [];
+
+        foreach (self::ENVIRONMENT_GLOBAL_STORES as $store) {
+            $globals[$store] = (new \ReflectionProperty(Environment::class, $store))->getValue($this->twig);
+        }
+
+        try {
+            return $callback();
+        } finally {
+            $this->assignedVariables = $assignedVariables;
+
+            foreach ($globals as $store => $value) {
+                (new \ReflectionProperty(Environment::class, $store))->setValue($this->twig, $value);
+            }
+
+            $this->inlineTemplateSandbox?->forgetEnvironment();
         }
     }
 

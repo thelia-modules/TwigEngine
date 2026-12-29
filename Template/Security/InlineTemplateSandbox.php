@@ -62,6 +62,15 @@ final class InlineTemplateSandbox
         return $this->sandbox->createTemplate($source)->render($context);
     }
 
+    /**
+     * Drops the sandboxed environment, which keeps the globals of the day it was built.
+     * The next render builds it again.
+     */
+    public function forgetEnvironment(): void
+    {
+        $this->sandbox = null;
+    }
+
     private function createEnvironment(): Environment
     {
         $escaper = $this->twig->getExtension(EscaperExtension::class);
