@@ -42,11 +42,10 @@ class TwigEngine extends BaseModule
             ->autowire(true)
             ->autoconfigure(true);
 
-        // The sandbox has to be registered under Twig's own class name: a compiled template asks
-        // the environment for SandboxExtension::class, so a subclass would leave the sandbox
-        // unseen at render time. It is off by default. On Twig < 3.29, InlineTemplateSandbox turns
-        // it on around the sources TwigParser::renderString() compiles, so theme files are
-        // unaffected; from 3.29 on, those sources go through a sandboxed environment of their own.
+        // The sandbox extension has to be registered under Twig's own class name: a compiled
+        // template asks the environment for SandboxExtension::class, so a subclass would leave the
+        // sandbox unseen at render time. It is off, and theme files are unaffected: the sources
+        // TwigParser::renderString() compiles go through the environment of InlineTemplateSandbox.
         $servicesConfigurator
             ->set(SandboxExtension::class)
             ->args([service(InlineTemplatePolicy::class)])

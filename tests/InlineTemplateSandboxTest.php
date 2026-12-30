@@ -11,6 +11,7 @@ use Twig\Loader\ArrayLoader;
 use Twig\RuntimeLoader\FactoryRuntimeLoader;
 use Twig\Sandbox\SecurityNotAllowedFunctionError;
 use Twig\TwigFunction;
+use TwigEngine\Template\Security\InlineTemplateAllowanceInterface;
 use TwigEngine\Template\Security\InlineTemplatePolicy;
 use TwigEngine\Template\Security\InlineTemplateSandbox;
 
@@ -91,11 +92,13 @@ class InlineTemplateSandboxTest extends TestCase
     {
         return new InlineTemplateSandbox(
             $this->applicationEnvironment(),
-            new InlineTemplatePolicy(),
+            new InlineTemplatePolicy([new SandboxTestAllowance()]),
             new FactoryRuntimeLoader([SandboxTestGreetingRuntime::class => static fn (): SandboxTestGreetingRuntime => new SandboxTestGreetingRuntime()]),
             static function (Environment $environment): void {
                 $environment->getExtension(CoreExtension::class)->setNumberFormat(2, ',', ' ');
             },
+            null,
+            static fn (string $key): ?bool => 'store_name' === $key ? false : null,
         );
     }
 
@@ -122,6 +125,24 @@ class SandboxTestShopExtension extends AbstractExtension
             new TwigFunction('config', static fn (string $key): ?string => 'store_name' === $key ? 'Thelia shop' : null),
             new TwigFunction('greeting', [SandboxTestGreetingRuntime::class, 'greet']),
         ];
+    }
+}
+
+class SandboxTestAllowance implements InlineTemplateAllowanceInterface
+{
+    public function getAllowedFunctions(): iterable
+    {
+        return ['greeting'];
+    }
+
+    public function getAllowedFilters(): iterable
+    {
+        return [];
+    }
+
+    public function getAllowedClasses(): iterable
+    {
+        return [];
     }
 }
 

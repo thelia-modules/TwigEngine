@@ -41,11 +41,7 @@ readonly class URLService
             // Symfony route (profiler)
             return '';
         }
-        // select default router based on the request path; fromAdmin()/fromFront()
-        // rely on Request::$controllerType which is never populated automatically.
-        // Decoded, as the router reads it; a front page such as "/administrative-fees.html" is not one of the back office.
-        $currentPath = rawurldecode($this->getRequest()->getPathInfo());
-        $defaultRouter = '/admin' === $currentPath || str_starts_with($currentPath, '/admin/') ? 'admin' : 'front';
+        $defaultRouter = $this->getDefaultRouterId();
         $path = $params['path'] ?? null;
         $current = $params['router'] ?? false;
         $routerId = $params['router'] ?? $defaultRouter;
@@ -137,6 +133,46 @@ readonly class URLService
         }
 
         return $url;
+    }
+
+    /**
+     * The URL of a route of a Thelia router, made of the given parameters alone: unlike
+     * generateUrlFunction(), it never takes the ones of the current request with them.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function generateRouteUrl(string $routeId, array $params, int $referenceType = UrlGeneratorInterface::ABSOLUTE_URL): string
+    {
+        if (!$this->getRequest() instanceof Request) {
+            return '';
+        }
+
+        $routerId = 'router.'.($params['router'] ?? $this->getDefaultRouterId());
+
+        if (!$this->container->has($routerId)) {
+            throw new \InvalidArgumentException('The router "'.$routerId.'" not found.');
+        }
+
+        if (isset($params['router'])) {
+            unset($params['current']);
+        }
+
+        /** @var Router $router */
+        $router = $this->container->get($routerId);
+
+        return $router->generate($routeId, $this->getArgsFromParam($params, ['route_id', 'router', 'base_url']), $referenceType);
+    }
+
+    /**
+     * The router of the current page. fromAdmin()/fromFront() rely on Request::$controllerType,
+     * which is never populated automatically.
+     */
+    private function getDefaultRouterId(): string
+    {
+        // Decoded, as the router reads it; a front page such as "/administrative-fees.html" is not one of the back office.
+        $currentPath = rawurldecode($this->getRequest()->getPathInfo());
+
+        return '/admin' === $currentPath || str_starts_with($currentPath, '/admin/') ? 'admin' : 'front';
     }
 
     /**

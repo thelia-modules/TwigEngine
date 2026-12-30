@@ -15,9 +15,10 @@ use Twig\Extension\SandboxExtension;
 use Twig\Loader\FilesystemLoader;
 use Twig\Sandbox\SecurityError;
 use Twig\Sandbox\SecurityNotAllowedFunctionError;
-use Twig\Sandbox\SecurityNotAllowedMethodError;
 use Twig\TwigFunction;
+use TwigEngine\Template\Security\InlineTemplateAllowanceInterface;
 use TwigEngine\Template\Security\InlineTemplatePolicy;
+use TwigEngine\Template\Security\InlineTemplateSandbox;
 use TwigEngine\Template\TwigParser;
 
 /**
@@ -96,7 +97,7 @@ class TwigParserInlineTemplatePolicyTest extends TestCase
     {
         $parser = $this->createParser();
 
-        $this->expectException(SecurityNotAllowedMethodError::class);
+        $this->expectException(SecurityError::class);
 
         $parser->renderString('{{ order.setRef("ORD000000000043") }}', ['order' => new PolicyTestOrder()]);
     }
@@ -105,14 +106,13 @@ class TwigParserInlineTemplatePolicyTest extends TestCase
     {
         $parser = $this->createParser();
 
-        // getEnvironment() is a read accessor, so the policy lets the template call it; what
-        // stops there is the object it returns, whatever is asked of it next.
+        // getEnvironment() is a read accessor of an allowed class, but what it returns is not.
         $this->expectException(SecurityError::class);
 
         $parser->renderString('{{ order.environment.charset }}', ['order' => new PolicyTestOrder()]);
     }
 
-    public function testAnInlineSourceKeepsTheLanguageAndTheFunctionsTheThemesBring(): void
+    public function testAnInlineSourceKeepsTheLanguageAndTheFunctionsTheProjectAllows(): void
     {
         $parser = $this->createParser();
 
@@ -156,11 +156,30 @@ class TwigParserInlineTemplatePolicyTest extends TestCase
         $parserContext = $this->createMock(ParserContext::class);
         $parserContext->method('getIterator')->willReturn(new \ArrayIterator([]));
 
+        // What a project adds for its own messages.
+        $allowance = new class implements InlineTemplateAllowanceInterface {
+            public function getAllowedFunctions(): iterable
+            {
+                return ['store_name'];
+            }
+
+            public function getAllowedFilters(): iterable
+            {
+                return [];
+            }
+
+            public function getAllowedClasses(): iterable
+            {
+                return [PolicyTestOrder::class];
+            }
+        };
+
         $parser = new TwigParser(
             $twig,
             $loader,
             $parserContext,
             $this->createMock(LangService::class),
+            inlineTemplateSandbox: new InlineTemplateSandbox($twig, new InlineTemplatePolicy([$allowance])),
         );
 
         $parser->templateHelper = $this->createMock(TemplateHelperInterface::class);

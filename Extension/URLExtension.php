@@ -54,11 +54,31 @@ class URLExtension extends AbstractExtension
      */
     public function path(string $routeId, array $parameters = [], bool $relative = false): string
     {
+        return $this->generatePath($this->URLService->generateUrlFunction(...), $routeId, $parameters, $relative);
+    }
+
+    /**
+     * path() for a text edited in the back office: the parameters of the current request are left
+     * out, even when a router is named.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    public function pathWithoutRequest(string $routeId, array $parameters = [], bool $relative = false): string
+    {
+        return $this->generatePath($this->URLService->generateRouteUrl(...), $routeId, $parameters, $relative);
+    }
+
+    /**
+     * @param \Closure(string, array<string, mixed>, int): string $generate   the URL of a route of a Thelia router
+     * @param array<string, mixed>                                $parameters
+     */
+    private function generatePath(\Closure $generate, string $routeId, array $parameters, bool $relative): string
+    {
         $referenceType = $relative ? UrlGeneratorInterface::RELATIVE_PATH : UrlGeneratorInterface::ABSOLUTE_PATH;
 
         $url = '';
         try {
-            $url = $this->URLService->generateUrlFunction($routeId, $parameters, $referenceType);
+            $url = $generate($routeId, $parameters, $referenceType);
             $checkSymfonyRoutes = $url === '';
         } catch (\Exception) {
             $checkSymfonyRoutes = true;
