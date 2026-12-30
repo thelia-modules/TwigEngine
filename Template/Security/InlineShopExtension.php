@@ -178,13 +178,18 @@ final class InlineShopExtension extends AbstractExtension
      */
     private function isReadableSetting(string $key): bool
     {
-        $isProtected = SecretName::matches($key) ? true : ($this->isProtected)($key);
+        $isProtected = ($this->isProtected)($key);
 
-        if (true === $isProtected && !\in_array($key, self::PUBLIC_SETTINGS, true)) {
+        // Nothing to protect, whatever its name: the message gets its default value.
+        if (null === $isProtected) {
+            return false;
+        }
+
+        if (($isProtected || SecretName::matches($key)) && !\in_array($key, self::PUBLIC_SETTINGS, true)) {
             throw new SecurityNotAllowedFunctionError(\sprintf('The setting "%s" is protected: it cannot be read from a message edited in the back office.', $key), 'config');
         }
 
-        return null !== $isProtected;
+        return true;
     }
 
     private static function isProtectedInDatabase(string $key): ?bool

@@ -53,6 +53,7 @@ class InlineTemplateAllowListTest extends TestCase
         yield 'a variable' => ['ORD1', '{{ order_ref }}'];
         yield 'a setting of the shop' => ['Thelia shop', '{{ config("store_name") }}'];
         yield 'the address of a shop that never saved it' => ['the value of store_city', '{{ config("store_city") }}'];
+        yield 'a setting the shop does not store, named after a secret' => ['none', '{{ config("shop\'s missing key", "none") }}'];
         yield 'a condition and a loop' => ['Total: 10, Tax: 2', '{% if summary %}{% for line in summary %}{{ line.label }}: {{ line.value }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}'];
         yield 'a date' => ['30/12/2026', '{{ sent_at|date("d/m/Y") }}'];
         yield 'an object that is a date' => ['2026', '{{ sent_at.format("Y") }}'];
@@ -294,7 +295,7 @@ class InlineTemplateAllowListTest extends TestCase
             $twig,
             new InlineTemplatePolicy($allowances),
             logger: $logger,
-            isProtectedSetting: static fn (string $key): ?bool => ['store_name' => false, 'store_city' => true, 'protected_setting' => true][$key] ?? null,
+            isProtectedSetting: static fn (string $key): ?bool => ['store_name' => false, 'store_city' => true, 'protected_setting' => true, 'form.secret' => false, 'smtp.password' => false][$key] ?? null,
         );
     }
 }
